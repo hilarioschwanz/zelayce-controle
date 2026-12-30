@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3001b">
+<title>ZELAYCE — Controle de Produção</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #f4f4f6; color: #1c1c22; padding-bottom: 84px; }
+  header { background: #b3001b; color: #fff; padding: 18px 16px 14px; text-align: center; position: sticky; top: 0; z-index: 5; }
+  header .logo { font-size: 34px; font-weight: 900; letter-spacing: 2px; }
+  header .sub { font-size: 15px; opacity: .92; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px; }
+  h2 { font-size: 24px; margin: 6px 0 12px; }
+  .cartao { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sabor { background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .sabor .nome { font-size: 18px; font-weight: bold; }
+  .sabor .qtd { font-size: clamp(24px, 9vw, 40px); font-weight: 900; color: #b3001b; white-space: nowrap; }
+  .sabor .qtd.zero { color: #c00; background: #ffe3e3; border-radius: 8px; padding: 0 8px; }
+  .totalzao { text-align: center; }
+  .totalzao .valor { font-size: clamp(30px, 11vw, 48px); font-weight: 900; white-space: nowrap; }
+  label { display: block; font-size: 17px; font-weight: bold; margin: 14px 0 6px; }
+  input, select { width: 100%; font-size: 20px; padding: 13px; border: 2px solid #ccc; border-radius: 12px; background: #fff; }
+  button { font-size: 20px; font-weight: bold; border: 0; border-radius: 14px; padding: 15px 18px; cursor: pointer; width: 100%; margin-top: 14px; }
+  .principal { background: #b3001b; color: #fff; }
+  .verde { background: #1faa55; color: #fff; }
+  .claro { background: #ececf1; color: #1c1c22; }
+  .linha-botoes { display: flex; gap: 10px; align-items: stretch; }
+  .linha-botoes button { width: auto; flex: 0 0 64px; margin-top: 0; font-size: 22px; }
+  .linha-botoes input { text-align: center; font-size: 26px; font-weight: bold; }
+  .item-lista { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #eee; font-size: 18px; }
+  .item-lista:last-child { border-bottom: 0; }
+  .item-lista .tirar { width: auto; margin: 0; padding: 8px 14px; font-size: 16px; background: #ffe3e3; color: #a00; }
+  .pendente { color: #b3001b; font-weight: bold; }
+  .ok { color: #137a3c; font-weight: bold; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #ddd; display: flex; z-index: 5; }
+  nav button { flex: 1; background: none; border-radius: 0; margin: 0; padding: 10px 2px 12px; font-size: 14px; color: #555; }
+  nav button.ativo { color: #b3001b; }
+  nav .icone { display: block; font-size: 24px; }
+  .oculto { display: none !important; }
+  .senha-tela { text-align: center; padding-top: 30px; }
+  .senha-tela input { text-align: center; font-size: 40px; letter-spacing: 14px; max-width: 260px; margin: 10px auto; display: block; }
+  .aviso { background: #fff3cd; border: 1px solid #e6c65c; border-radius: 12px; padding: 12px; font-size: 16px; margin-bottom: 12px; }
+  .erro { background: #ffe3e3; border: 1px solid #e08a8a; border-radius: 12px; padding: 12px; font-size: 16px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; }
+  td, th { padding: 9px 6px; border-bottom: 1px solid #eee; text-align: right; white-space: nowrap; }
+  td:first-child, th:first-child { text-align: left; }
+  .abas { display: flex; gap: 8px; margin-bottom: 10px; }
+  .abas button { margin: 0; padding: 10px; font-size: 17px; background: #ececf1; }
+  .abas button.ativo { background: #b3001b; color: #fff; }
+  canvas { width: 100%; height: auto; }
+  .legenda { font-size: 15px; color: #444; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🧊 ZELAYCE</div>
+  <div class="sub">Gelo saborizado — controle de produção</div>
+</header>
+
+<main>
+  <!-- Tela de senha / configuração -->
+  <section id="tela-senha" class="senha-tela">
+    <div id="bloco-url" class="cartao oculto" style="text-align:left">
+      <h2>Primeiro passo</h2>
+      <p style="font-size:17px">Cole aqui o endereço da ponte (o que termina em <b>/exec</b>, do Apps Script). Ele fica guardado neste celular.</p>
+      <label for="campo-url">Endereço da ponte</label>
+      <input id="campo-url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+      <button class="principal" onclick="salvarUrl()">Salvar endereço</button>
+    </div>
+    <div id="bloco-senha" class="oculto">
+      <h2 id="titulo-senha">Digite sua senha</h2>
+      <p id="texto-senha" style="font-size:17px"></p>
+      <input id="campo-senha" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <div id="erro-senha" class="erro oculto"></div>
+      <button class="principal" style="max-width:300px" onclick="entrar()">Entrar</button>
+    </div>
+    <p id="carregando" style="font-size:18px">Carregando…</p>
+  </section>
+
+  <!-- Início / estoque -->
+  <section id="tela-inicio" class="oculto">
+    <div class="cartao totalzao">
+      <div style="font-size:17px">Estoque total</div>
+      <div class="valor" id="estoque-total">–</div>
+      <div id="resumo-receber" style="font-size:17px"></div>
+    </div>
+    <div class="grade" id="grade-sabores"></div>
+    <button class="claro" onclick="carregar()">↻ Atualizar dados</button>
+  </section>
+
+  <!-- Produção -->
+  <section id="tela-producao" class="oculto">
+    <h2>📦 Produção</h2>
+    <div class="cartao">
+      <label for="prod-sabor">Sabor</label>
+      <select id="prod-sabor"></select>
+      <label for="prod-qtd">Quantidade</label>
+      <div class="linha-botoes">
+        <button class="claro" onclick="mexerQtd('prod-qtd',-10)">−10</button>
+        <input id="prod-qtd" type="number" inputmode="numeric" value="32" min="1">
+        <button class="claro" onclick="mexerQtd('prod-qtd',10)">+10</button>
+      </div>
+      <label for="prod-data">Data</label>
+      <input id="prod-data" type="date">
+      <button class="principal" onclick="salvarProducao()">Salvar produção</button>
+    </div>
+    <div class="cartao"><h2 style="font-size:20px">Últimas produções</h2><div id="lista-producao"></div></div>
+  </section>
+
+  <!-- Retirada -->
+  <section id="tela-retirada" class="oculto">
+    <h2>🧊 Retirada</h2>
+    <div class="cartao">
+      <label for="ret-cliente">1) Cliente</label>
+      <select id="ret-cliente"></select>
+      <label for="ret-preco">2) Valor de cada unidade (R$)</label>
+      <input id="ret-preco" type="number" inputmode="decimal" step="0.01" value="2.00">
+      <label>Pagamento</label>
+      <div class="abas">
+        <button id="ret-pago" class="ativo" onclick="marcarPagamento(true)">Pago</button>
+        <button id="ret-receber" onclick="marcarPagamento(false)">A receber</button>
+      </div>
+      <label for="ret-sabor">3) Sabor</label>
+      <select id="ret-sabor"></select>
+      <label for="ret-qtd">Quantidade</label>
+      <div class="linha-botoes">
+        <button class="claro" onclick="mexerQtd('ret-qtd',-10)">−10</button>
+        <input id="ret-qtd" type="number" inputmode="numeric" value="10" min="1">
+        <button class="claro" onclick="mexerQtd('ret-qtd',10)">+10</button>
+      </div>
+      <button class="claro" onclick="adicionarItem()">➕ Adicionar sabor</button>
+      <div id="ret-itens" style="margin-top:10px"></div>
+      <div id="ret-total" style="font-size:22px;font-weight:900;text-align:right;margin-top:10px"></div>
+      <button class="principal" onclick="salvarRetirada()">Salvar tudo de uma vez</button>
+    </div>
+    <div class="cartao"><h2 style="font-size:20px">Últimas retiradas</h2><div id="lista-vendas"></div></div>
+  </section>
+
+  <!-- Clientes -->
+  <section id="tela-clientes" class="oculto">
+    <h2>👥 Clientes</h2>
+    <input id="busca-cliente" type="search" placeholder="Buscar cliente…" oninput="desenharClientes()">
+    <div id="lista-clientes" style="margin-top:12px"></div>
+    <div class="cartao">
+      <h2 style="font-size:20px" id="titulo-cliente">Novo cliente</h2>
+      <input type="hidden" id="cli-linha">
+      <label for="cli-nome">Nome</label><input id="cli-nome">
+      <label for="cli-telefone">WhatsApp (com DDD)</label><input id="cli-telefone" type="tel" inputmode="tel">
+      <label for="cli-instagram">Instagram</label><input id="cli-instagram">
+      <label for="cli-status">Situação</label>
+      <select id="cli-status"><option>Ativo</option><option>Inativo</option></select>
+      <button class="principal" onclick="salvarCliente()">Salvar cliente</button>
+      <button class="claro oculto" id="cli-cancelar" onclick="limparCliente()">Cancelar edição</button>
+    </div>
+  </section>
+
+  <!-- Relatórios -->
+  <section id="tela-relatorios" class="oculto">
+    <h2>📊 Relatórios</h2>
+    <div class="cartao" id="rel-totais"></div>
+    <div class="cartao">
+      <div class="abas">
+        <button id="graf-mes" class="ativo" onclick="trocarGrafico('mes')">Por mês</button>
+        <button id="graf-ano" onclick="trocarGrafico('ano')">Por ano</button>
+      </div>
+      <canvas id="grafico" width="600" height="340"></canvas>
+      <div class="legenda">🔴 vendidas &nbsp; 🔵 produzidas (unidades)</div>
+      <div id="grafico-tabela" style="margin-top:10px;overflow-x:auto"></div>
+    </div>
+    <div class="cartao"><h2 style="font-size:20px">Quem mais retira</h2><div id="rel-top"></div></div>
+    <div class="cartao"><h2 style="font-size:20px">A receber</h2><div id="rel-receber"></div></div>
+  </section>
+
+  <!-- Ajustes -->
+  <section id="tela-ajustes" class="oculto">
+    <h2>⚙️ Ajustes</h2>
+    <div class="cartao"><h2 style="font-size:20px">Preço e custo de cada sabor</h2><div id="ajustes-produtos"></div></div>
+    <div class="cartao">
+      <h2 style="font-size:20px">Trocar a senha</h2>
+      <label for="nova-senha">Nova senha (4 números)</label>
+      <input id="nova-senha" type="password" inputmode="numeric" maxlength="4">
+      <button class="principal" onclick="trocarSenha()">Trocar senha</button>
+    </div>
+    <button class="claro" onclick="sair()">Sair (pedir senha de novo)</button>
+  </section>
+</main>
+
+<nav id="menu" class="oculto">
+  <button data-tela="inicio" class="ativo" onclick="mostrar('inicio')"><span class="icone">🏠</span>Início</button>
+  <button data-tela="producao" onclick="mostrar('producao')"><span class="icone">📦</span>Produção</button>
+  <button data-tela="retirada" onclick="mostrar('retirada')"><span class="icone">🧊</span>Retirada</button>
+  <button data-tela="clientes" onclick="mostrar('clientes')"><span class="icone">👥</span>Clientes</button>
+  <button data-tela="relatorios" onclick="mostrar('relatorios')"><span class="icone">📊</span>Relatórios</button>
+  <button data-tela="ajustes" onclick="mostrar('ajustes')"><span class="icone">⚙️</span>Ajustes</button>
+</nav>
+
+<script>
+/* ============================================================
+   COLE AQUI o endereço da ponte (Apps Script), o que termina
+   em /exec. Exemplo:
+   const URL_DA_PONTE = "https://script.google.com/macros/s/AKfyc.../exec";
+   Se deixar como está, o aplicativo pede o endereço na primeira
+   abertura e guarda neste celular.
+   ============================================================ */
+const URL_DA_PONTE = "https://script.google.com/macros/s/AKfycbxEr300seO9-02V7bA_5nUsb6D1YIc365Iqervd5mmuGFUN5S433AlwLWg5C9C4oU4O/exec";
+
+let dados = { produtos: [], clientes: [], producao: [], vendas: [] };
+let senha = sessionStorage.getItem('zelayce-senha') || '';
+let itensRetirada = [];
+let retiradaPaga = true;
+let modoGrafico = 'mes';
+let criandoSenha = false;
+
+const $ = id => document.getElementById(id);
+const num = v => typeof v === 'number' ? v : (parseFloat(String(v ?? '0').replace(/\./g, '').replace(',', '.')) || 0);
+const inteiro = v => Math.round(num(v)).toLocaleString('pt-BR');
+const dinheiro = v => num(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const excluido = r => ['sim', 'true', '1', 'x'].includes(String(r['Excluído'] ?? '').trim().toLowerCase());
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function urlPonte() {
+  if (!URL_DA_PONTE.includes('COLE_AQUI')) return URL_DA_PONTE;
+  return localStorage.getItem('zelayce-ponte') || '';
+}
+
+async function chamar(acao, extra = {}) {
+  const r = await fetch(urlPonte(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ acao, senha, ...extra })
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.erro || 'Algo deu errado.');
+  return j;
+}
+
+function salvarUrl() {
+  const u = $('campo-url').value.trim();
+  if (!u.includes('/exec')) { alert('Esse endereço precisa terminar em /exec. Confira e cole de novo.'); return; }
+  localStorage.setItem('zelayce-ponte', u);
+  iniciar();
+}
+
+async function iniciar() {
+  $('carregando').classList.remove('oculto');
+  $('bloco-url').classList.add('oculto');
+  $('bloco-senha').classList.add('oculto');
+  if (!urlPonte()) {
+    $('carregando').classList.add('oculto');
+    $('bloco-url').classList.remove('oculto');
+    return;
+  }
+  try {
+    const j = await chamar('temSenha');
+    criandoSenha = !j.temSenha;
+    $('titulo-senha').textContent = criandoSenha ? 'Crie sua senha' : 'Digite sua senha';
+    $('texto-senha').textContent = criandoSenha
+      ? 'Primeira vez aqui: escolha uma senha de 4 números. Guarde bem, é ela que abre o aplicativo.'
+      : '';
+    $('carregando').classList.add('oculto');
+    $('bloco-senha').classList.remove('oculto');
+    if (senha && !criandoSenha) entrar();
+  } catch (e) {
+    $('carregando').textContent = 'Não consegui falar com a ponte. Confira o endereço e a internet, depois recarregue a página.';
+  }
+}
+
+async function entrar() {
+  const digitada = $('campo-senha').value.trim() || senha;
+  if (!/^\d{4}$/.test(digitada)) { mostrarErroSenha('A senha tem 4 números.'); return; }
+  senha = digitada;
+  try {
+    if (criandoSenha) await chamar('criarSenha');
+    await chamar('entrar');
+    sessionStorage.setItem('zelayce-senha', senha);
+    await carregar();
+    $('tela-senha').classList.add('oculto');
+    $('menu').classList.remove('oculto');
+    mostrar('inicio');
+  } catch (e) {
+    mostrarErroSenha(e.message);
+  }
+}
+
+function mostrarErroSenha(msg) {
+  const el = $('erro-senha');
+  el.textContent = msg;
+  el.classList.remove('oculto');
+}
+
+function sair() {
+  sessionStorage.removeItem('zelayce-senha');
+  location.reload();
+}
+
+async function carregar() {
+  const j = await chamar('estado');
+  dados = j.dados;
+  desenharTudo();
+}
+
+function aplicar(j) { if (j.dados) { dados = j.dados; desenharTudo(); } }
+
+function produtosAtivos() { return dados.produtos.filter(p => !excluido(p) && String(p['Nome']).trim()); }
+function clientesAtivos() { return dados.clientes.filter(c => !excluido(c) && String(c['Nome']).trim()); }
+function estoqueDe(p) { return Math.round(num(p['Estoque Atual'] !== '' && p['Estoque Atual'] != null ? p['Estoque Atual'] : p['Estoque'])); }
+function pagoDaVenda(v) {
+  const pago = num(v['Valor Pago']);
+  if (pago > 0) return pago;
+  return String(v['Status']).toLowerCase().includes('pago') ? num(v['Total']) : 0;
+}
+function saldoCliente(nome) {
+  return dados.vendas.filter(v => !excluido(v) && String(v['Cliente']).trim() === nome)
+    .reduce((s, v) => s + Math.max(0, num(v['Total']) - pagoDaVenda(v)), 0);
+}
+
+function mostrar(tela) {
+  ['inicio','producao','retirada','clientes','relatorios','ajustes']
+    .forEach(t => $('tela-' + t).classList.toggle('oculto', t !== tela));
+  document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('ativo', b.dataset.tela === tela));
+  window.scrollTo(0, 0);
+}
+
+function desenharTudo() {
+  desenharInicio(); desenharSelects(); desenharListas(); desenharClientes(); desenharRelatorios(); desenharAjustes();
+}
+
+function desenharInicio() {
+  const produtos = produtosAtivos();
+  const total = produtos.reduce((s, p) => s + estoqueDe(p), 0);
+  $('estoque-total').textContent = inteiro(total) + ' UN';
+  const receber = clientesAtivos().reduce((s, c) => s + saldoCliente(String(c['Nome']).trim()), 0);
+  $('resumo-receber').innerHTML = receber > 0
+    ? 'A receber: <span class="pendente">' + dinheiro(receber) + '</span>'
+    : '<span class="ok">Nada a receber 🎉</span>';
+  $('grade-sabores').innerHTML = produtos.map(p => {
+    const q = estoqueDe(p);
+    return '<div class="sabor"><div class="nome">' + esc(p['Nome']) + '</div>' +
+      '<div class="qtd' + (q <= 0 ? ' zero' : '') + '">' + inteiro(q) + '</div>' +
+      '<div>' + dinheiro(p['Preço']) + ' cada</div></div>';
+  }).join('');
+}
+
+function opcoesSabores() {
+  return produtosAtivos().map(p => '<option value="' + esc(p['Nome']) + '">' + esc(p['Nome']) + ' (' + inteiro(estoqueDe(p)) + ' em estoque)</option>').join('');
+}
+
+function desenharSelects() {
+  const saborAtual = $('prod-sabor').value, retSabor = $('ret-sabor').value, retCliente = $('ret-cliente').value;
+  $('prod-sabor').innerHTML = opcoesSabores();
+  $('ret-sabor').innerHTML = opcoesSabores();
+  $('ret-cliente').innerHTML = clientesAtivos()
+    .map(c => '<option value="' + esc(c['Nome']) + '">' + esc(c['Nome']) + '</option>').join('');
+  if (saborAtual) $('prod-sabor').value = saborAtual;
+  if (retSabor) $('ret-sabor').value = retSabor;
+  if (retCliente) $('ret-cliente').value = retCliente;
+  if (!$('prod-data').value) $('prod-data').value = new Date().toISOString().slice(0, 10);
+}
+
+function dataBR(iso) {
+  if (!iso) return '';
+  const [a, m, d] = iso.split('-');
+  return d + '/' + m + '/' + a;
+}
+
+function desenharListas() {
+  const prod = dados.producao.filter(r => !excluido(r)).slice(-8).reverse();
+  $('lista-producao').innerHTML = prod.map(r =>
+    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + '</span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
+    || '<p>Nenhuma produção ainda.</p>';
+  const vendas = dados.vendas.filter(r => !excluido(r)).slice(-8).reverse();
+  $('lista-vendas').innerHTML = vendas.map(r =>
+    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Cliente']) + '<br>' + esc(r['Produto']) + ' × ' + inteiro(r['Quantidade']) + '</span>' +
+    '<span style="text-align:right"><b>' + dinheiro(r['Total']) + '</b><br>' +
+    (num(r['Total']) - pagoDaVenda(r) > 0 ? '<span class="pendente">a receber</span>' : '<span class="ok">pago</span>') + '</span></div>').join('')
+    || '<p>Nenhuma retirada ainda.</p>';
+}
+
+function mexerQtd(id, delta) {
+  const el = $(id);
+  el.value = Math.max(1, (parseInt(el.value) || 0) + delta);
+}
+
+async function salvarProducao() {
+  try {
+    const j = await chamar('producao', {
+      produto: $('prod-sabor').value,
+      quantidade: parseInt($('prod-qtd').value) || 0,
+      data: dataBR($('prod-data').value)
+    });
+    aplicar(j);
+    alert('Produção salva ✅');
+    mostrar('inicio');
+  } catch (e) { alert(e.message); }
+}
+
+function marcarPagamento(pago) {
+  retiradaPaga = pago;
+  $('ret-pago').classList.toggle('ativo', pago);
+  $('ret-receber').classList.toggle('ativo', !pago);
+}
+
+function adicionarItem() {
+  const produto = $('ret-sabor').value;
+  const quantidade = parseInt($('ret-qtd').value) || 0;
+  const preco = num($('ret-preco').value);
+  if (!produto || quantidade <= 0) { alert('Escolha o sabor e a quantidade.'); return; }
+  const existente = itensRetirada.find(i => i.produto === produto);
+  if (existente) { existente.quantidade += quantidade; existente.preco = preco; }
+  else itensRetirada.push({ produto, quantidade, preco });
+  desenharItens();
+}
+
+function tirarItem(i) { itensRetirada.splice(i, 1); desenharItens(); }
+
+function desenharItens() {
+  $('ret-itens').innerHTML = itensRetirada.map((i, idx) =>
+    '<div class="item-lista"><span>' + esc(i.produto) + ' × ' + inteiro(i.quantidade) + '</span>' +
+    '<span><b>' + dinheiro(i.quantidade * i.preco) + '</b> <button class="tirar" onclick="tirarItem(' + idx + ')">tirar</button></span></div>').join('');
+  const total = itensRetirada.reduce((s, i) => s + i.quantidade * i.preco, 0);
+  $('ret-total').textContent = itensRetirada.length ? 'Total: ' + dinheiro(total) : '';
+}
+
+async function salvarRetirada() {
+  if (!itensRetirada.length) { alert('Adicione pelo menos um sabor antes de salvar.'); return; }
+  try {
+    const j = await chamar('retirada', {
+      cliente: $('ret-cliente').value,
+      itens: itensRetirada,
+      pago: retiradaPaga
+    });
+    itensRetirada = [];
+    desenharItens();
+    aplicar(j);
+    alert('Retirada salva ✅');
+    mostrar('inicio');
+  } catch (e) { alert(e.message); }
+}
+
+function telefoneWhats(c) {
+  let d = String(c['Telefone'] || '').replace(/\D/g, '');
+  if (d && !d.startsWith('55')) d = '55' + d;
+  return d;
+}
+
+function desenharClientes() {
+  const busca = ($('busca-cliente').value || '').toLowerCase();
+  $('lista-clientes').innerHTML = clientesAtivos()
+    .filter(c => String(c['Nome']).toLowerCase().includes(busca))
+    .map(c => {
+      const nome = String(c['Nome']).trim();
+      const saldo = saldoCliente(nome);
+      const fone = telefoneWhats(c);
+      const insta = c['Instagram'] || (String(c['Endereço'] || '').includes('instagram') ? c['Endereço'] : '');
+      let botoes = '<button class="claro" style="margin-top:8px" onclick="editarCliente(' + c._linha + ')">Editar</button>';
+      if (saldo > 0) {
+        botoes += fone
+          ? '<button class="verde" onclick="cobrar(\'' + esc(nome).replace(/'/g, "\\'") + '\',' + saldo + ',\'' + fone + '\')">💬 Cobrar no WhatsApp</button>'
+          : '<div class="aviso" style="margin-top:8px">Sem WhatsApp cadastrado para cobrar. Toque em Editar e coloque o número.</div>';
+      }
+      return '<div class="cartao"><div style="font-size:21px;font-weight:bold">' + esc(nome) + '</div>' +
+        (c['Telefone'] ? '<div>' + esc(c['Telefone']) + '</div>' : '') +
+        (insta ? '<div style="word-break:break-all">' + esc(insta) + '</div>' : '') +
+        (saldo > 0 ? '<div class="pendente">A receber: ' + dinheiro(saldo) + '</div>' : '<div class="ok">Sem pendência</div>') +
+        botoes + '</div>';
+    }).join('') || '<p>Nenhum cliente encontrado.</p>';
+}
+
+function cobrar(nome, saldo, fone) {
+  const texto = 'Olá, ' + nome + '! Tudo bem? Passando para lembrar do valor de ' +
+    dinheiro(saldo) + ' referente ao gelo saborizado Zelayce. Quando puder, me avisa como prefere acertar. Obrigado!';
+  window.open('https://wa.me/' + fone + '?text=' + encodeURIComponent(texto), '_blank');
+}
+
+function editarCliente(linha) {
+  const c = dados.clientes.find(x => x._linha === linha);
+  if (!c) return;
+  $('cli-linha').value = linha;
+  $('cli-nome').value = c['Nome'] || '';
+  $('cli-telefone').value = c['Telefone'] || '';
+  $('cli-instagram').value = c['Instagram'] || '';
+  $('cli-status').value = c['Status'] || 'Ativo';
+  $('titulo-cliente').textContent = 'Editar cliente';
+  $('cli-cancelar').classList.remove('oculto');
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+function limparCliente() {
+  $('cli-linha').value = ''; $('cli-nome').value = ''; $('cli-telefone').value = '';
+  $('cli-instagram').value = ''; $('cli-status').value = 'Ativo';
+  $('titulo-cliente').textContent = 'Novo cliente';
+  $('cli-cancelar').classList.add('oculto');
+}
+
+async function salvarCliente() {
+  try {
+    const j = await chamar('cliente', {
+      linha: parseInt($('cli-linha').value) || null,
+      nome: $('cli-nome').value,
+      telefone: $('cli-telefone').value,
+      instagram: $('cli-instagram').value,
+      status: $('cli-status').value
+    });
+    limparCliente();
+    aplicar(j);
+    alert('Cliente salvo ✅');
+  } catch (e) { alert(e.message); }
+}
+
+function periodoDe(dataStr, modo) {
+  const m = String(dataStr || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return null;
+  return modo === 'ano' ? m[3] : m[3] + '-' + m[2];
+}
+
+function rotuloPeriodo(chave, modo) {
+  if (modo === 'ano') return chave;
+  const meses = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const [ano, mes] = chave.split('-');
+  return meses[parseInt(mes) - 1] + '/' + ano.slice(2);
+}
+
+function trocarGrafico(modo) {
+  modoGrafico = modo;
+  $('graf-mes').classList.toggle('ativo', modo === 'mes');
+  $('graf-ano').classList.toggle('ativo', modo === 'ano');
+  desenharGrafico();
+}
+
+function desenharGrafico() {
+  const grupos = {};
+  const pegar = chave => grupos[chave] || (grupos[chave] = { produzidas: 0, vendidas: 0, valor: 0 });
+  dados.producao.filter(r => !excluido(r)).forEach(r => {
+    const k = periodoDe(r['Data'], modoGrafico); if (k) pegar(k).produzidas += num(r['Quantidade']);
+  });
+  dados.vendas.filter(r => !excluido(r)).forEach(r => {
+    const k = periodoDe(r['Data'], modoGrafico);
+    if (k) { pegar(k).vendidas += num(r['Quantidade']); pegar(k).valor += num(r['Total']); }
+  });
+  let chaves = Object.keys(grupos).sort();
+  if (modoGrafico === 'mes') chaves = chaves.slice(-12);
+
+  const cv = $('grafico'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const maximo = Math.max(1, ...chaves.map(k => Math.max(grupos[k].produzidas, grupos[k].vendidas)));
+  const area = { x: 10, y: 16, w: cv.width - 20, h: cv.height - 56 };
+  const larguraGrupo = area.w / Math.max(1, chaves.length);
+  ctx.font = '15px Arial';
+  chaves.forEach((k, i) => {
+    const g = grupos[k];
+    const x = area.x + i * larguraGrupo;
+    const bw = Math.min(26, larguraGrupo / 3);
+    const hv = area.h * g.vendidas / maximo, hp = area.h * g.produzidas / maximo;
+    ctx.fillStyle = '#b3001b';
+    ctx.fillRect(x + larguraGrupo / 2 - bw - 2, area.y + area.h - hv, bw, hv);
+    ctx.fillStyle = '#2b6cb0';
+    ctx.fillRect(x + larguraGrupo / 2 + 2, area.y + area.h - hp, bw, hp);
+    ctx.fillStyle = '#333';
+    ctx.textAlign = 'center';
+    ctx.fillText(rotuloPeriodo(k, modoGrafico), x + larguraGrupo / 2, cv.height - 14);
+  });
+
+  $('grafico-tabela').innerHTML = '<table><tr><th>' + (modoGrafico === 'ano' ? 'Ano' : 'Mês') +
+    '</th><th>Produzidas</th><th>Vendidas</th><th>Vendido</th></tr>' +
+    chaves.slice().reverse().map(k => '<tr><td>' + rotuloPeriodo(k, modoGrafico) + '</td><td>' +
+      inteiro(grupos[k].produzidas) + '</td><td>' + inteiro(grupos[k].vendidas) + '</td><td>' +
+      dinheiro(grupos[k].valor) + '</td></tr>').join('') + '</table>';
+}
+
+function desenharRelatorios() {
+  const producao = dados.producao.filter(r => !excluido(r));
+  const vendas = dados.vendas.filter(r => !excluido(r));
+  const produzidas = producao.reduce((s, r) => s + num(r['Quantidade']), 0);
+  const vendidas = vendas.reduce((s, r) => s + num(r['Quantidade']), 0);
+  const vendido = vendas.reduce((s, r) => s + num(r['Total']), 0);
+  const recebido = vendas.reduce((s, r) => s + pagoDaVenda(r), 0);
+  const custoDe = nome => {
+    const p = produtosAtivos().find(x => String(x['Nome']).trim() === String(nome).trim());
+    return p ? num(p['Custo']) : 0.75;
+  };
+  const cmv = vendas.reduce((s, r) => s + num(r['Quantidade']) * custoDe(r['Produto']), 0);
+  const lucro = vendido - cmv;
+  const margem = vendido > 0 ? (lucro / vendido * 100).toFixed(1).replace('.', ',') : '0';
+  const linha = (rotulo, valor) =>
+    '<div class="item-lista"><span>' + rotulo + '</span><b>' + valor + '</b></div>';
+  $('rel-totais').innerHTML =
+    linha('Produzidas', inteiro(produzidas) + ' UN') +
+    linha('Vendidas', inteiro(vendidas) + ' UN') +
+    linha('Vendido', dinheiro(vendido)) +
+    linha('Recebido', dinheiro(recebido)) +
+    linha('A receber', dinheiro(Math.max(0, vendido - recebido))) +
+    linha('Custo do vendido (CMV)', dinheiro(cmv)) +
+    linha('Lucro bruto', dinheiro(lucro) + ' (' + margem + '%)');
+
+  const porCliente = {};
+  vendas.forEach(v => {
+    const nome = String(v['Cliente']).trim();
+    porCliente[nome] = (porCliente[nome] || 0) + num(v['Quantidade']);
+  });
+  $('rel-top').innerHTML = Object.entries(porCliente).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([nome, q]) => '<div class="item-lista"><span>' + esc(nome) + '</span><b>' + inteiro(q) + ' UN</b></div>').join('')
+    || '<p>Sem vendas ainda.</p>';
+
+  const pendentes = vendas.filter(v => num(v['Total']) - pagoDaVenda(v) > 0);
+  $('rel-receber').innerHTML = pendentes.map(v =>
+    '<div class="item-lista"><span>' + esc(v['Data']) + ' — ' + esc(v['Cliente']) + '<br>' +
+    esc(v['Produto']) + ' × ' + inteiro(v['Quantidade']) + '</span>' +
+    '<span style="text-align:right"><b class="pendente">' + dinheiro(num(v['Total']) - pagoDaVenda(v)) + '</b><br>' +
+    '<button class="tirar" style="background:#dff5e6;color:#137a3c" onclick="receberPagamento(' + v._linha + ',' +
+    (num(v['Total']) - pagoDaVenda(v)) + ')">recebi</button></span></div>').join('')
+    || '<p class="ok">Nada a receber 🎉</p>';
+
+  desenharGrafico();
+}
+
+async function receberPagamento(linha, restante) {
+  const valor = prompt('Quanto você recebeu? (falta ' + dinheiro(restante) + ')', restante.toFixed(2).replace('.', ','));
+  if (valor === null) return;
+  try {
+    const j = await chamar('pagamento', { linha, valor: num(valor) });
+    aplicar(j);
+    alert('Pagamento registrado ✅');
+  } catch (e) { alert(e.message); }
+}
+
+function desenharAjustes() {
+  $('ajustes-produtos').innerHTML = produtosAtivos().map(p =>
+    '<div style="padding:12px 0;border-bottom:1px solid #eee">' +
+    '<div style="font-size:19px;font-weight:bold">' + esc(p['Nome']) + '</div>' +
+    '<div style="display:flex;gap:10px">' +
+    '<div style="flex:1"><label>Preço (R$)</label><input id="preco-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Preço']).toFixed(2) + '"></div>' +
+    '<div style="flex:1"><label>Custo (R$)</label><input id="custo-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Custo']).toFixed(2) + '"></div>' +
+    '</div><button class="claro" onclick="salvarProduto(' + p._linha + ')">Salvar ' + esc(p['Nome']) + '</button></div>').join('');
+}
+
+async function salvarProduto(linha) {
+  try {
+    const j = await chamar('produto', {
+      linha,
+      preco: num($('preco-' + linha).value),
+      custo: num($('custo-' + linha).value)
+    });
+    aplicar(j);
+    alert('Preço e custo salvos ✅');
+  } catch (e) { alert(e.message); }
+}
+
+async function trocarSenha() {
+  const nova = $('nova-senha').value.trim();
+  if (!/^\d{4}$/.test(nova)) { alert('A nova senha precisa ter 4 números.'); return; }
+  try {
+    await chamar('trocarSenha', { novaSenha: nova });
+    senha = nova;
+    sessionStorage.setItem('zelayce-senha', senha);
+    $('nova-senha').value = '';
+    alert('Senha trocada ✅');
+  } catch (e) { alert(e.message); }
+}
+
+iniciar();
+</script>
+</body>
+</html>
