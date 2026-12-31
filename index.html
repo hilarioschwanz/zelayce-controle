@@ -110,7 +110,8 @@
         <button class="claro" onclick="mexerQtd('prod-qtd',10)">+10</button>
       </div>
       <label for="prod-data">Data</label>
-      <input id="prod-data" type="date">
+      <input id="prod-data" type="date" onchange="mostrarLote()">
+      <div id="prod-lote" style="font-size:17px;margin-top:8px"></div>
       <input type="hidden" id="prod-linha">
       <button class="principal" id="prod-salvar" onclick="salvarProducao()">Salvar produção</button>
       <button class="claro oculto" id="prod-cancelar" onclick="cancelarEdicaoProducao()">Cancelar correção</button>
@@ -187,7 +188,8 @@
   <!-- Ajustes -->
   <section id="tela-ajustes" class="oculto">
     <h2>⚙️ Ajustes</h2>
-    <div class="cartao"><h2 style="font-size:20px">Preço e custo de cada sabor</h2><div id="ajustes-produtos"></div></div>
+    <div class="cartao"><h2 style="font-size:20px">Custo único (vale pra todos os sabores)</h2><div id="ajustes-custo"></div></div>
+    <div class="cartao"><h2 style="font-size:20px">Preço de cada sabor</h2><div id="ajustes-produtos"></div></div>
     <div class="cartao">
       <h2 style="font-size:20px">Trocar a senha</h2>
       <label for="nova-senha">Nova senha (4 números)</label>
@@ -368,8 +370,18 @@ function desenharSelects() {
   if (retSabor) $('ret-sabor').value = retSabor;
   if (retCliente) $('ret-cliente').value = retCliente;
   if (!$('prod-data').value) $('prod-data').value = new Date().toISOString().slice(0, 10);
+  mostrarLote();
 }
 
+function loteAutomatico() {
+  const v = $('prod-data').value;
+  const d = v ? new Date(v + 'T12:00:00') : new Date();
+  return 'LT' + String(d.getMonth() + 1).padStart(2, '0') + String(d.getFullYear()).slice(-2);
+}
+function mostrarLote() {
+  const el = $('prod-lote');
+  if (el) el.innerHTML = 'Lote automático: <b>' + loteAutomatico() + '</b>';
+}
 function dataBR(iso) {
   if (!iso) return '';
   const [a, m, d] = iso.split('-');
@@ -379,7 +391,7 @@ function dataBR(iso) {
 function desenharListas() {
   const prod = dados.producao.filter(r => !excluido(r)).slice(-15).reverse();
   $('lista-producao').innerHTML = prod.map(r =>
-    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + '<br><button class="tirar" onclick="editarProducao(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirProducao(' + r._linha + ')">Excluir</button></span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
+    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + (r['Lote'] ? '<br>Lote ' + esc(r['Lote']) : '') + '<br><button class="tirar" onclick="editarProducao(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirProducao(' + r._linha + ')">Excluir</button></span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
     || '<p>Nenhuma produção ainda.</p>';
   const vendas = dados.vendas.filter(r => !excluido(r)).slice(-15).reverse();
   $('lista-vendas').innerHTML = vendas.map(r =>
@@ -678,7 +690,7 @@ function desenharRelatorios() {
     linha('Recebido', dinheiro(recebido)) +
     linha('A receber', dinheiro(Math.max(0, vendido - recebido))) +
     linha('Custo do vendido (CMV)', dinheiro(cmv)) +
-    linha('Lucro bruto', dinheiro(lucro) + ' (' + margem + '%)');
+    linha('Lucro líquido', dinheiro(lucro) + ' (' + margem + '%)');
 
   const porCliente = {};
   vendas.forEach(v => {
@@ -712,24 +724,41 @@ async function receberPagamento(linha, restante) {
 }
 
 function desenharAjustes() {
-  $('ajustes-produtos').innerHTML = produtosAtivos().map(p =>
+  const produtos = produtosAtivos();
+  const custoAtual = produtos.length ? num(produtos[0]['Custo']) : 0.75;
+  $('ajustes-custo').innerHTML =
+    '<label>Custo de cada unidade (R$) — já com tudo embutido</label>' +
+    '<input id="custo-unico" type="number" inputmode="decimal" step="0.01" value="' + custoAtual.toFixed(2) + '">' +
+    '<button class="principal" onclick="salvarCustoUnico()">Salvar custo pra todos</button>';
+  $('ajustes-produtos').innerHTML = produtos.map(p =>
     '<div style="padding:12px 0;border-bottom:1px solid #eee">' +
     '<div style="font-size:19px;font-weight:bold">' + esc(p['Nome']) + '</div>' +
-    '<div style="display:flex;gap:10px">' +
-    '<div style="flex:1"><label>Preço (R$)</label><input id="preco-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Preço']).toFixed(2) + '"></div>' +
-    '<div style="flex:1"><label>Custo (R$)</label><input id="custo-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Custo']).toFixed(2) + '"></div>' +
-    '</div><button class="claro" onclick="salvarProduto(' + p._linha + ')">Salvar ' + esc(p['Nome']) + '</button></div>').join('');
+    '<label>Preço (R$)</label><input id="preco-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Preço']).toFixed(2) + '">' +
+    '<button class="claro" onclick="salvarProduto(' + p._linha + ')">Salvar preço ' + esc(p['Nome']) + '</button></div>').join('');
+}
+
+async function salvarCustoUnico() {
+  const custo = num($('custo-unico').value);
+  try {
+    let j = null;
+    for (const p of produtosAtivos()) {
+      j = await chamar('produto', { linha: p._linha, preco: num(p['Preço']), custo });
+    }
+    if (j) aplicar(j);
+    alert('Custo salvo pra todos os sabores ✅');
+  } catch (e) { alert(e.message); }
 }
 
 async function salvarProduto(linha) {
+  const p = produtosAtivos().find(x => x._linha === linha);
   try {
     const j = await chamar('produto', {
       linha,
       preco: num($('preco-' + linha).value),
-      custo: num($('custo-' + linha).value)
+      custo: p ? num(p['Custo']) : num($('custo-unico').value)
     });
     aplicar(j);
-    alert('Preço e custo salvos ✅');
+    alert('Preço salvo ✅');
   } catch (e) { alert(e.message); }
 }
 
