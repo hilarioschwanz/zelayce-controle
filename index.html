@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b3001b">
 <title>ZELAYCE — Controle de Produção</title>
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ZELAYCE">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Arial, Helvetica, sans-serif; background: #f4f4f6; color: #1c1c22; padding-bottom: 84px; }
@@ -105,7 +111,9 @@
       </div>
       <label for="prod-data">Data</label>
       <input id="prod-data" type="date">
-      <button class="principal" onclick="salvarProducao()">Salvar produção</button>
+      <input type="hidden" id="prod-linha">
+      <button class="principal" id="prod-salvar" onclick="salvarProducao()">Salvar produção</button>
+      <button class="claro oculto" id="prod-cancelar" onclick="cancelarEdicaoProducao()">Cancelar correção</button>
     </div>
     <div class="cartao"><h2 style="font-size:20px">Últimas produções</h2><div id="lista-producao"></div></div>
   </section>
@@ -134,7 +142,9 @@
       <button class="claro" onclick="adicionarItem()">➕ Adicionar sabor</button>
       <div id="ret-itens" style="margin-top:10px"></div>
       <div id="ret-total" style="font-size:22px;font-weight:900;text-align:right;margin-top:10px"></div>
-      <button class="principal" onclick="salvarRetirada()">Salvar tudo de uma vez</button>
+      <input type="hidden" id="ret-linha">
+      <button class="principal" id="ret-salvar" onclick="salvarRetirada()">Salvar tudo de uma vez</button>
+      <button class="claro oculto" id="ret-cancelar" onclick="cancelarEdicaoRetirada()">Cancelar correção</button>
     </div>
     <div class="cartao"><h2 style="font-size:20px">Últimas retiradas</h2><div id="lista-vendas"></div></div>
   </section>
@@ -367,13 +377,13 @@ function dataBR(iso) {
 }
 
 function desenharListas() {
-  const prod = dados.producao.filter(r => !excluido(r)).slice(-8).reverse();
+  const prod = dados.producao.filter(r => !excluido(r)).slice(-15).reverse();
   $('lista-producao').innerHTML = prod.map(r =>
-    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + '</span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
+    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + '<br><button class="tirar" onclick="editarProducao(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirProducao(' + r._linha + ')">Excluir</button></span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
     || '<p>Nenhuma produção ainda.</p>';
-  const vendas = dados.vendas.filter(r => !excluido(r)).slice(-8).reverse();
+  const vendas = dados.vendas.filter(r => !excluido(r)).slice(-15).reverse();
   $('lista-vendas').innerHTML = vendas.map(r =>
-    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Cliente']) + '<br>' + esc(r['Produto']) + ' × ' + inteiro(r['Quantidade']) + '</span>' +
+    '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Cliente']) + '<br>' + esc(r['Produto']) + ' × ' + inteiro(r['Quantidade']) + '<br><button class="tirar" onclick="editarRetirada(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirRetirada(' + r._linha + ')">Excluir</button></span>' +
     '<span style="text-align:right"><b>' + dinheiro(r['Total']) + '</b><br>' +
     (num(r['Total']) - pagoDaVenda(r) > 0 ? '<span class="pendente">a receber</span>' : '<span class="ok">pago</span>') + '</span></div>').join('')
     || '<p>Nenhuma retirada ainda.</p>';
@@ -386,15 +396,44 @@ function mexerQtd(id, delta) {
 
 async function salvarProducao() {
   try {
-    const j = await chamar('producao', {
+    const linha = parseInt($('prod-linha').value) || 0;
+    const j = await chamar(linha ? 'editarProducao' : 'producao', {
+      linha,
       produto: $('prod-sabor').value,
       quantidade: parseInt($('prod-qtd').value) || 0,
       data: dataBR($('prod-data').value)
     });
+    cancelarEdicaoProducao();
     aplicar(j);
-    alert('Produção salva ✅');
+    alert(linha ? 'Produção corrigida ✅' : 'Produção salva ✅');
     mostrar('inicio');
   } catch (e) { alert(e.message); }
+}
+
+function editarProducao(linha) {
+  const r = dados.producao.find(x => x._linha === linha);
+  if (!r) return;
+  $('prod-linha').value = linha;
+  $('prod-sabor').value = r['Produto'];
+  $('prod-qtd').value = Math.round(num(r['Quantidade']));
+  const p = String(r['Data'] || '').split('/');
+  if (p.length === 3) $('prod-data').value = p[2] + '-' + p[1] + '-' + p[0];
+  $('prod-salvar').textContent = 'Salvar correção';
+  $('prod-cancelar').classList.remove('oculto');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelarEdicaoProducao() {
+  $('prod-linha').value = '';
+  $('prod-salvar').textContent = 'Salvar produção';
+  $('prod-cancelar').classList.add('oculto');
+}
+
+async function excluirProducao(linha) {
+  const r = dados.producao.find(x => x._linha === linha);
+  if (!r || !confirm('Excluir a produção de ' + r['Produto'] + ' × ' + inteiro(r['Quantidade']) + '? O estoque volta.')) return;
+  try { aplicar(await chamar('excluirProducao', { linha })); alert('Produção excluída ✅'); }
+  catch (e) { alert(e.message); }
 }
 
 function marcarPagamento(pago) {
@@ -425,6 +464,24 @@ function desenharItens() {
 }
 
 async function salvarRetirada() {
+  const linha = parseInt($('ret-linha').value) || 0;
+  if (linha) {
+    try {
+      const j = await chamar('editarVenda', {
+        linha,
+        cliente: $('ret-cliente').value,
+        produto: $('ret-sabor').value,
+        quantidade: parseInt($('ret-qtd').value) || 0,
+        preco: num($('ret-preco').value),
+        pago: retiradaPaga
+      });
+      cancelarEdicaoRetirada();
+      aplicar(j);
+      alert('Retirada corrigida ✅');
+      mostrar('inicio');
+    } catch (e) { alert(e.message); }
+    return;
+  }
   if (!itensRetirada.length) { alert('Adicione pelo menos um sabor antes de salvar.'); return; }
   try {
     const j = await chamar('retirada', {
@@ -438,6 +495,34 @@ async function salvarRetirada() {
     alert('Retirada salva ✅');
     mostrar('inicio');
   } catch (e) { alert(e.message); }
+}
+
+function editarRetirada(linha) {
+  const r = dados.vendas.find(x => x._linha === linha);
+  if (!r) return;
+  $('ret-linha').value = linha;
+  $('ret-cliente').value = r['Cliente'];
+  $('ret-preco').value = num(r['Preço Unitário']).toFixed(2);
+  marcarPagamento(num(r['Total']) - pagoDaVenda(r) <= 0);
+  $('ret-sabor').value = r['Produto'];
+  $('ret-qtd').value = Math.round(num(r['Quantidade']));
+  $('ret-salvar').textContent = 'Salvar correção';
+  $('ret-cancelar').classList.remove('oculto');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  alert('Corrija cliente, valor, sabor ou quantidade e toque em Salvar correção.');
+}
+
+function cancelarEdicaoRetirada() {
+  $('ret-linha').value = '';
+  $('ret-salvar').textContent = 'Salvar tudo de uma vez';
+  $('ret-cancelar').classList.add('oculto');
+}
+
+async function excluirRetirada(linha) {
+  const r = dados.vendas.find(x => x._linha === linha);
+  if (!r || !confirm('Excluir a retirada de ' + r['Produto'] + ' × ' + inteiro(r['Quantidade']) + ' para ' + r['Cliente'] + '? O estoque volta.')) return;
+  try { aplicar(await chamar('excluirVenda', { linha })); alert('Retirada excluída ✅'); }
+  catch (e) { alert(e.message); }
 }
 
 function telefoneWhats(c) {
