@@ -202,7 +202,7 @@
     </div>
     <div id="bloco-ajustes" class="oculto">
       <div class="cartao"><h2 style="font-size:20px">Custo único (vale pra todos os sabores)</h2><div id="ajustes-custo"></div></div>
-      <div class="cartao"><h2 style="font-size:20px">Preço de cada sabor</h2><div id="ajustes-produtos"></div></div>
+      <div class="cartao"><h2 style="font-size:20px">Preço único (vale pra todos os sabores)</h2><div id="ajustes-preco"></div></div>
       <div class="cartao">
         <h2 style="font-size:20px">Trocar a senha da equipe</h2>
         <label for="nova-senha">Nova senha da equipe (4 números)</label>
@@ -816,7 +816,7 @@ function bloquearAjustes() {
   $('bloco-ajustes').classList.add('oculto');
   $('bloco-admin').classList.remove('oculto');
   $('ajustes-custo').innerHTML = '';
-  $('ajustes-produtos').innerHTML = '';
+  $('ajustes-preco').innerHTML = '';
 }
 
 // Se a ponte recusar por senha de administrador, tranca a tela de novo.
@@ -837,11 +837,11 @@ function desenharAjustes() {
     '<label>Custo de cada unidade (R$) — já com tudo embutido</label>' +
     '<input id="custo-unico" type="number" inputmode="decimal" step="0.01" value="' + custoAtual.toFixed(2) + '">' +
     '<button class="principal" onclick="salvarCustoUnico()">Salvar custo pra todos</button>';
-  $('ajustes-produtos').innerHTML = produtos.map(p =>
-    '<div style="padding:12px 0;border-bottom:1px solid #eee">' +
-    '<div style="font-size:19px;font-weight:bold">' + esc(p['Nome']) + '</div>' +
-    '<label>Preço (R$)</label><input id="preco-' + p._linha + '" type="number" inputmode="decimal" step="0.01" value="' + num(p['Preço']).toFixed(2) + '">' +
-    '<button class="claro" onclick="salvarProduto(' + p._linha + ')">Salvar preço ' + esc(p['Nome']) + '</button></div>').join('');
+  const precoAtual = produtos.length ? num(produtos[0]['Preço']) : 2.00;
+  $('ajustes-preco').innerHTML =
+    '<label>Preço de cada unidade (R$)</label>' +
+    '<input id="preco-unico" type="number" inputmode="decimal" step="0.01" value="' + precoAtual.toFixed(2) + '">' +
+    '<button class="principal" onclick="salvarPrecoUnico()">Salvar preço pra todos</button>';
 }
 
 async function salvarCustoUnico() {
@@ -856,16 +856,15 @@ async function salvarCustoUnico() {
   } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
 }
 
-async function salvarProduto(linha) {
-  const p = produtosAtivos().find(x => x._linha === linha);
+async function salvarPrecoUnico() {
+  const preco = num($('preco-unico').value);
   try {
-    const j = await chamar('produto', {
-      linha,
-      preco: num($('preco-' + linha).value),
-      custo: p ? num(p['Custo']) : num($('custo-unico').value)
-    });
-    aplicar(j);
-    alert('Preço salvo ✅');
+    let j = null;
+    for (const p of produtosAtivos()) {
+      j = await chamar('produto', { linha: p._linha, preco, custo: num(p['Custo']) });
+    }
+    if (j) aplicar(j);
+    alert('Preço salvo pra todos os sabores ✅');
   } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
 }
 
