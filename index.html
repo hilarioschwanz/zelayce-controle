@@ -185,16 +185,39 @@
     <div class="cartao"><h2 style="font-size:20px">A receber</h2><div id="rel-receber"></div></div>
   </section>
 
-  <!-- Ajustes -->
+  <!-- Ajustes (só o administrador: senha separada da equipe) -->
   <section id="tela-ajustes" class="oculto">
     <h2>⚙️ Ajustes</h2>
-    <div class="cartao"><h2 style="font-size:20px">Custo único (vale pra todos os sabores)</h2><div id="ajustes-custo"></div></div>
-    <div class="cartao"><h2 style="font-size:20px">Preço de cada sabor</h2><div id="ajustes-produtos"></div></div>
-    <div class="cartao">
-      <h2 style="font-size:20px">Trocar a senha</h2>
-      <label for="nova-senha">Nova senha (4 números)</label>
-      <input id="nova-senha" type="password" inputmode="numeric" maxlength="4">
-      <button class="principal" onclick="trocarSenha()">Trocar senha</button>
+    <div id="bloco-admin" class="cartao senha-tela">
+      <div style="font-size:44px">🔒</div>
+      <h2 id="titulo-admin" style="font-size:22px">Área do administrador</h2>
+      <p id="texto-admin" style="font-size:17px">Preço, custo e senhas só o dono altera. Digite a senha de administrador.</p>
+      <input id="campo-admin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      <div id="bloco-admin-confirma" class="oculto">
+        <label for="campo-admin-confirma">Repita a nova senha de administrador</label>
+        <input id="campo-admin-confirma" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+      </div>
+      <div id="erro-admin" class="erro oculto"></div>
+      <button class="principal" id="botao-admin" style="max-width:320px" onclick="desbloquearAjustes()">Abrir Ajustes</button>
+    </div>
+    <div id="bloco-ajustes" class="oculto">
+      <div class="cartao"><h2 style="font-size:20px">Custo único (vale pra todos os sabores)</h2><div id="ajustes-custo"></div></div>
+      <div class="cartao"><h2 style="font-size:20px">Preço de cada sabor</h2><div id="ajustes-produtos"></div></div>
+      <div class="cartao">
+        <h2 style="font-size:20px">Trocar a senha da equipe</h2>
+        <label for="nova-senha">Nova senha da equipe (4 números)</label>
+        <input id="nova-senha" type="password" inputmode="numeric" maxlength="4">
+        <button class="principal" onclick="trocarSenha()">Trocar senha da equipe</button>
+      </div>
+      <div class="cartao">
+        <h2 style="font-size:20px">Trocar a senha de administrador</h2>
+        <label for="nova-senha-admin">Nova senha de administrador (4 números)</label>
+        <input id="nova-senha-admin" type="password" inputmode="numeric" maxlength="4">
+        <label for="nova-senha-admin-confirma">Repita a nova senha de administrador</label>
+        <input id="nova-senha-admin-confirma" type="password" inputmode="numeric" maxlength="4">
+        <button class="principal" onclick="trocarSenhaAdmin()">Trocar senha de administrador</button>
+      </div>
+      <button class="claro" onclick="bloquearAjustes()">🔒 Bloquear Ajustes</button>
     </div>
     <button class="claro" onclick="sair()">Sair (pedir senha de novo)</button>
   </section>
@@ -221,6 +244,11 @@ const URL_DA_PONTE = "https://script.google.com/macros/s/AKfycbxEr300seO9-02V7bA
 
 let dados = { produtos: [], clientes: [], producao: [], vendas: [] };
 let senha = sessionStorage.getItem('zelayce-senha') || '';
+// Senha de administrador: só na memória, nunca guardada no aparelho.
+// Ao sair da tela de Ajustes, ela é apagada e pede de novo.
+let senhaAdmin = '';
+let adminLiberado = false;
+let criandoSenhaAdmin = false;
 let itensRetirada = [];
 let retiradaPaga = true;
 let modoGrafico = 'mes';
@@ -242,7 +270,7 @@ async function chamar(acao, extra = {}) {
   const r = await fetch(urlPonte(), {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ acao, senha, ...extra })
+    body: JSON.stringify({ acao, senha, senhaAdmin, ...extra })
   });
   const j = await r.json();
   if (!j.ok) throw new Error(j.erro || 'Algo deu errado.');
@@ -304,6 +332,8 @@ function mostrarErroSenha(msg) {
 }
 
 function sair() {
+  senhaAdmin = '';
+  adminLiberado = false;
   sessionStorage.removeItem('zelayce-senha');
   location.reload();
 }
@@ -330,10 +360,13 @@ function saldoCliente(nome) {
 }
 
 function mostrar(tela) {
+  // Saiu dos Ajustes: tranca de novo e apaga a senha de administrador.
+  if (tela !== 'ajustes' && adminLiberado) bloquearAjustes();
   ['inicio','producao','retirada','clientes','relatorios','ajustes']
     .forEach(t => $('tela-' + t).classList.toggle('oculto', t !== tela));
   document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('ativo', b.dataset.tela === tela));
   window.scrollTo(0, 0);
+  if (tela === 'ajustes' && !adminLiberado) prepararTelaAdmin();
 }
 
 function desenharTudo() {
@@ -723,7 +756,81 @@ async function receberPagamento(linha, restante) {
   } catch (e) { alert(e.message); }
 }
 
+/* ---- Ajustes: só o administrador (senha separada da equipe) ---- */
+
+async function prepararTelaAdmin() {
+  $('bloco-admin').classList.remove('oculto');
+  $('bloco-ajustes').classList.add('oculto');
+  $('erro-admin').classList.add('oculto');
+  $('campo-admin').value = '';
+  $('campo-admin-confirma').value = '';
+  try {
+    const j = await chamar('temSenhaAdmin');
+    criandoSenhaAdmin = !j.temSenhaAdmin;
+  } catch (e) {
+    // Ponte antiga ainda sem senha de administrador: avisa sem travar o resto.
+    criandoSenhaAdmin = false;
+    mostrarErroAdmin('A ponte ainda não foi atualizada para a senha de administrador.');
+  }
+  $('titulo-admin').textContent = criandoSenhaAdmin ? 'Crie a senha de administrador' : 'Área do administrador';
+  $('texto-admin').textContent = criandoSenhaAdmin
+    ? 'Primeira vez nos Ajustes: crie a sua senha de administrador, diferente da senha da equipe. Só com ela dá para mudar preço, custo e senhas.'
+    : 'Preço, custo e senhas só o dono altera. Digite a senha de administrador.';
+  $('bloco-admin-confirma').classList.toggle('oculto', !criandoSenhaAdmin);
+  $('botao-admin').textContent = criandoSenhaAdmin ? 'Criar senha e abrir Ajustes' : 'Abrir Ajustes';
+}
+
+function mostrarErroAdmin(msg) {
+  const el = $('erro-admin');
+  el.textContent = msg;
+  el.classList.remove('oculto');
+}
+
+async function desbloquearAjustes() {
+  const digitada = $('campo-admin').value.trim();
+  if (!/^\d{4}$/.test(digitada)) { mostrarErroAdmin('A senha de administrador tem 4 números.'); return; }
+  if (criandoSenhaAdmin) {
+    if (digitada === senha) { mostrarErroAdmin('Use uma senha de administrador diferente da senha da equipe.'); return; }
+    if ($('campo-admin-confirma').value.trim() !== digitada) { mostrarErroAdmin('As duas senhas não são iguais. Digite de novo.'); return; }
+  }
+  senhaAdmin = digitada;
+  try {
+    await chamar(criandoSenhaAdmin ? 'criarSenhaAdmin' : 'verificarAdmin');
+    adminLiberado = true;
+    criandoSenhaAdmin = false;
+    $('campo-admin').value = '';
+    $('campo-admin-confirma').value = '';
+    $('erro-admin').classList.add('oculto');
+    $('bloco-admin').classList.add('oculto');
+    $('bloco-ajustes').classList.remove('oculto');
+    desenharAjustes();
+  } catch (e) {
+    senhaAdmin = '';
+    mostrarErroAdmin(e.message);
+  }
+}
+
+function bloquearAjustes() {
+  senhaAdmin = '';
+  adminLiberado = false;
+  $('bloco-ajustes').classList.add('oculto');
+  $('bloco-admin').classList.remove('oculto');
+  $('ajustes-custo').innerHTML = '';
+  $('ajustes-produtos').innerHTML = '';
+}
+
+// Se a ponte recusar por senha de administrador, tranca a tela de novo.
+function tratarErroAdmin(e) {
+  if (/administrador/i.test(e.message)) {
+    bloquearAjustes();
+    prepararTelaAdmin().then(() => mostrarErroAdmin(e.message));
+    return true;
+  }
+  return false;
+}
+
 function desenharAjustes() {
+  if (!adminLiberado) return;
   const produtos = produtosAtivos();
   const custoAtual = produtos.length ? num(produtos[0]['Custo']) : 0.75;
   $('ajustes-custo').innerHTML =
@@ -746,7 +853,7 @@ async function salvarCustoUnico() {
     }
     if (j) aplicar(j);
     alert('Custo salvo pra todos os sabores ✅');
-  } catch (e) { alert(e.message); }
+  } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
 }
 
 async function salvarProduto(linha) {
@@ -759,19 +866,34 @@ async function salvarProduto(linha) {
     });
     aplicar(j);
     alert('Preço salvo ✅');
-  } catch (e) { alert(e.message); }
+  } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
 }
 
 async function trocarSenha() {
   const nova = $('nova-senha').value.trim();
-  if (!/^\d{4}$/.test(nova)) { alert('A nova senha precisa ter 4 números.'); return; }
+  if (!/^\d{4}$/.test(nova)) { alert('A nova senha da equipe precisa ter 4 números.'); return; }
+  if (nova === senhaAdmin) { alert('A senha da equipe precisa ser diferente da senha de administrador.'); return; }
   try {
     await chamar('trocarSenha', { novaSenha: nova });
     senha = nova;
     sessionStorage.setItem('zelayce-senha', senha);
     $('nova-senha').value = '';
-    alert('Senha trocada ✅');
-  } catch (e) { alert(e.message); }
+    alert('Senha da equipe trocada ✅');
+  } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
+}
+
+async function trocarSenhaAdmin() {
+  const nova = $('nova-senha-admin').value.trim();
+  if (!/^\d{4}$/.test(nova)) { alert('A nova senha de administrador precisa ter 4 números.'); return; }
+  if (nova === senha) { alert('Use uma senha de administrador diferente da senha da equipe.'); return; }
+  if ($('nova-senha-admin-confirma').value.trim() !== nova) { alert('As duas senhas de administrador não são iguais. Digite de novo.'); return; }
+  try {
+    await chamar('trocarSenhaAdmin', { novaSenhaAdmin: nova });
+    senhaAdmin = nova;
+    $('nova-senha-admin').value = '';
+    $('nova-senha-admin-confirma').value = '';
+    alert('Senha de administrador trocada ✅');
+  } catch (e) { if (!tratarErroAdmin(e)) alert(e.message); }
 }
 
 iniciar();
