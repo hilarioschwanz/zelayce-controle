@@ -124,7 +124,7 @@
     <h2>🧊 Retirada</h2>
     <div class="cartao">
       <label for="ret-cliente">1) Cliente</label>
-      <select id="ret-cliente"></select>
+      <select id="ret-cliente" onchange="desenharListas()"></select>
       <label for="ret-preco">2) Valor de cada unidade (R$)</label>
       <input id="ret-preco" type="number" inputmode="decimal" step="0.01" value="2.00">
       <label>Pagamento</label>
@@ -147,7 +147,7 @@
       <button class="principal" id="ret-salvar" onclick="salvarRetirada()">Salvar tudo de uma vez</button>
       <button class="claro oculto" id="ret-cancelar" onclick="cancelarEdicaoRetirada()">Cancelar correção</button>
     </div>
-    <div class="cartao"><h2 style="font-size:20px">Últimas retiradas</h2><div id="lista-vendas"></div></div>
+    <div class="cartao"><h2 style="font-size:20px" id="titulo-historico">Histórico do cliente</h2><div id="lista-vendas"></div></div>
   </section>
 
   <!-- Clientes -->
@@ -426,12 +426,14 @@ function desenharListas() {
   $('lista-producao').innerHTML = prod.map(r =>
     '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Produto']) + (r['Lote'] ? '<br>Lote ' + esc(r['Lote']) : '') + '<br><button class="tirar" onclick="editarProducao(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirProducao(' + r._linha + ')">Excluir</button></span><b>' + inteiro(r['Quantidade']) + ' UN</b></div>').join('')
     || '<p>Nenhuma produção ainda.</p>';
-  const vendas = dados.vendas.filter(r => !excluido(r)).slice(-15).reverse();
+  const clienteSel = ($('ret-cliente').value || '').trim();
+  $('titulo-historico').textContent = clienteSel ? 'Histórico de ' + clienteSel : 'Histórico do cliente';
+  const vendas = dados.vendas.filter(r => !excluido(r) && (!clienteSel || String(r['Cliente']).trim() === clienteSel)).slice(-30).reverse();
   $('lista-vendas').innerHTML = vendas.map(r =>
     '<div class="item-lista"><span>' + esc(r['Data']) + ' — ' + esc(r['Cliente']) + '<br>' + esc(r['Produto']) + ' × ' + inteiro(r['Quantidade']) + '<br><button class="tirar" onclick="editarRetirada(' + r._linha + ')">✏️ Corrigir</button> <button class="tirar" onclick="excluirRetirada(' + r._linha + ')">Excluir</button></span>' +
     '<span style="text-align:right"><b>' + dinheiro(r['Total']) + '</b><br>' +
     (num(r['Total']) - pagoDaVenda(r) > 0 ? '<span class="pendente">a receber</span>' : '<span class="ok">pago</span>') + '</span></div>').join('')
-    || '<p>Nenhuma retirada ainda.</p>';
+    || '<p>Nenhuma retirada desse cliente ainda.</p>';
 }
 
 function mexerQtd(id, delta) {
@@ -585,7 +587,13 @@ function desenharClientes() {
       const saldo = saldoCliente(nome);
       const fone = telefoneWhats(c);
       const insta = c['Instagram'] || (String(c['Endereço'] || '').includes('instagram') ? c['Endereço'] : '');
-      let botoes = '<button class="claro" style="margin-top:8px" onclick="editarCliente(' + c._linha + ')">Editar</button>';
+      const pendentesCli = dados.vendas.filter(v => !excluido(v) && String(v['Cliente']).trim() === nome && num(v['Total']) - pagoDaVenda(v) > 0);
+      let listaPendentes = pendentesCli.map(v => {
+        const falta = num(v['Total']) - pagoDaVenda(v);
+        return '<div class="item-lista"><span>' + esc(v['Data']) + ' — ' + esc(v['Produto']) + '</span>' +
+          '<button class="verde" style="width:auto;margin:0;padding:10px 14px" onclick="receberPagamento(' + v._linha + ',' + falta + ')">✅ Pago (' + inteiro(v['Quantidade']) + ' un • ' + dinheiro(falta) + ')</button></div>';
+      }).join('');
+      let botoes = listaPendentes + '<button class="claro" style="margin-top:8px" onclick="editarCliente(' + c._linha + ')">Editar</button>';
       if (saldo > 0) {
         botoes += fone
           ? '<button class="verde" onclick="cobrar(\'' + esc(nome).replace(/'/g, "\\'") + '\',' + saldo + ',\'' + fone + '\')">💬 Cobrar no WhatsApp</button>'
@@ -728,10 +736,12 @@ function desenharRelatorios() {
   const porCliente = {};
   vendas.forEach(v => {
     const nome = String(v['Cliente']).trim();
-    porCliente[nome] = (porCliente[nome] || 0) + num(v['Quantidade']);
+    if (!porCliente[nome]) porCliente[nome] = { un: 0, valor: 0 };
+    porCliente[nome].un += num(v['Quantidade']);
+    porCliente[nome].valor += num(v['Total']);
   });
-  $('rel-top').innerHTML = Object.entries(porCliente).sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([nome, q]) => '<div class="item-lista"><span>' + esc(nome) + '</span><b>' + inteiro(q) + ' UN</b></div>').join('')
+  $('rel-top').innerHTML = Object.entries(porCliente).sort((a, b) => b[1].un - a[1].un)
+    .map(([nome, t], i) => '<div class="item-lista"><span>' + (i + 1) + 'º ' + esc(nome) + '</span><span style="text-align:right"><b>' + inteiro(t.un) + ' UN</b><br>' + dinheiro(t.valor) + '</span></div>').join('')
     || '<p>Sem vendas ainda.</p>';
 
   const pendentes = vendas.filter(v => num(v['Total']) - pagoDaVenda(v) > 0);
